@@ -411,7 +411,17 @@ jobs:
             echo "::error::could not check whether $IMAGE is already published, so nothing was pushed. Fix: run the job again."
             exit 1
           fi
-          docker push "$IMAGE"
+          # ghcr.io sometimes ends a push with "unknown blob" (infra #275). Trying
+          # again here sends the same image; a rerun of the job would rebuild it.
+          for wait in 15 30 60 120 0; do
+            docker push "$IMAGE" && break
+            if [ "$wait" = 0 ]; then
+              echo "::error title=Push failed::pushing $IMAGE failed 5 times. Fix: see the error above, then run the job again."
+              exit 1
+            fi
+            echo "::warning::pushing $IMAGE failed; trying again in ${wait}s."
+            sleep "$wait"
+          done
           digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
           echo "digest=${digest#*@}" >> "$GITHUB_OUTPUT"
           echo "Pushed $IMAGE at ${digest#*@}"

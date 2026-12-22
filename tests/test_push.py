@@ -17,9 +17,16 @@ class Push(unittest.TestCase):
         self.reg = Registry()
         self.addCleanup(self.reg.close)
         self.fresh = digest("fresh")
+        # The step waits between push attempts; record the waits instead of sleeping.
+        bin_dir = self.reg.dir / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "sleep").write_text('#!/bin/sh\necho "sleep $*" >> "$STUB/calls.log"\n')
+        (bin_dir / "sleep").chmod(0o755)
 
     def push(self, version, **extra):
-        env = self.reg.env() | {
+        env = self.reg.env()
+        env |= {
+            "PATH": f"{self.reg.dir / 'bin'}:{env['PATH']}",
             "IMAGE": f"{IMAGE}:{version}", "VERSION": version, "TOKEN": "unused", "ACTOR": "bot",
             "HOME": str(self.reg.dir), "STUB_PUSH_DIGEST": self.fresh, "GITHUB_OUTPUT": str(self.reg.dir / "out"),
         } | extra
@@ -55,6 +62,24 @@ class Push(unittest.TestCase):
         result, out, pushed, outputs = self.push("v1.4.0", STUB_READ_ERROR="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(pushed)
+
+    def attempts(self):
+        return [c.split()[0] for c in self.reg.calls() if c.startswith(("push", "sleep"))]
+
+    def test_a_failed_push_is_retried_after_a_wait(self):
+        result, out, _, outputs = self.push("v1.4.0", STUB_PUSH_FAILS="2")
+        self.assertEqual(result.returncode, 0, out)
+        self.assertEqual(self.attempts(), ["push", "sleep", "push", "sleep", "push"])
+        self.assertEqual(self.reg.tag_of("v1.4.0"), self.fresh)
+        self.assertEqual(outputs["digest"], self.fresh)
+
+    def test_a_push_that_keeps_failing_fails_the_job(self):
+        result, out, _, outputs = self.push("v1.4.0", STUB_PUSH_FAILS="99")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.attempts().count("push"), 5)
+        self.assertEqual(self.attempts()[-1], "push")
+        self.assertNotIn("digest", outputs)
+        self.assertIn("::error", out)
 
 
 if __name__ == "__main__":

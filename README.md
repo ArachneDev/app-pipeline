@@ -74,7 +74,7 @@ One promote job runs per app and channel at a time, and a run waiting for approv
 | `docker build` of the `Containerfile` | The build fails. `VERSION` is passed as a build argument, set to the tag |
 | Contract test: runs the image read-only, with no capabilities, `no-new-privileges`, a memory limit, exec tmpfs on `/tmp`, `/var/tmp` and `/run`, `PORT=18080`, `.env.example` as env and a sample `/run/secrets/app.json` | The image's `USER` is not a numeric UID above 0 (a name can map to root), `.env.example` or a README section (Port, Volumes, Dependencies, Memory) is missing, or `health-path` doesn't answer 2xx with the exact version within 60 s. Each error names the contract line and the fix |
 | Trivy image scan | A critical CVE with a fix available is not listed in `.trivyignore` |
-| Push to ghcr.io with `GITHUB_TOKEN` | Only on a version tag `vX.Y.Z` (or `vX.Y.Z-pre`), or on a `staging` push with `promote: true`. Any other tag fails. A version tag that already exists fails and is never overwritten. Outputs `image` and `digest` |
+| Push to ghcr.io with `GITHUB_TOKEN` | Only on a version tag `vX.Y.Z` (or `vX.Y.Z-pre`), or on a `staging` push with `promote: true`. Any other tag fails. A version tag that already exists fails and is never overwritten. A failed push is tried up to 5 times over about 4 minutes. Outputs `image` and `digest` |
 
 ## Inputs
 
