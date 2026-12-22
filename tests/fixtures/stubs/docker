@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # A stand-in for docker in the push test. `push` records the tag; `inspect` returns a fixed digest.
+# The first $STUB_PUSH_FAILS pushes fail the way ghcr.io does now and then.
 set -u
 echo "$*" >> "$STUB/calls.log"
 case "$1" in
   login) cat >/dev/null ;;
-  push) printf '%s\n' "$STUB_PUSH_DIGEST" > "$STUB/tags/${2##*:}" ;;
+  push)
+    if [ "$(grep -c '^push ' "$STUB/calls.log")" -le "${STUB_PUSH_FAILS:-0}" ]; then echo "unknown blob" >&2; exit 1; fi
+    printf '%s\n' "$STUB_PUSH_DIGEST" > "$STUB/tags/${2##*:}" ;;
   inspect) echo "ghcr.io/arachnedev/app@$STUB_PUSH_DIGEST" ;;
   logout) ;;
 esac
